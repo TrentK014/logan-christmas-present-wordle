@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#121213">
+<title>Logan's Christmas Wordle</title>
+<style>
+  :root {
+    --bg: #121213;
+    --text: #f8f8f8;
+    --border: #3a3a3c;
+    --border-filled: #565758;
+    --key: #818384;
+    --correct: #538d4e;
+    --present: #b59f3b;
+    --absent: #3a3a3c;
+    --tile: 52px;
+    --gap: 5px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  header {
+    flex: none;
+    text-align: center;
+    padding: 10px 8px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: clamp(18px, 5.5vw, 26px); font-weight: 800; letter-spacing: 0.5px; }
+  header p { font-size: 13px; color: #a8a8aa; margin-top: 2px; }
+
+  #board-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 8px;
+  }
+  #board {
+    display: grid;
+    grid-template-rows: repeat(5, var(--tile));
+    gap: var(--gap);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: repeat(8, var(--tile));
+    gap: var(--gap);
+  }
+  .tile {
+    width: var(--tile);
+    height: var(--tile);
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(var(--tile) * 0.55);
+    font-weight: 700;
+    text-transform: uppercase;
+    line-height: 1;
+  }
+  .tile.filled { border-color: var(--border-filled); animation: pop 100ms ease-out; }
+  .tile.correct, .tile.present, .tile.absent { border-color: transparent; }
+  .tile.correct { background: var(--correct); }
+  .tile.present { background: var(--present); }
+  .tile.absent  { background: var(--absent); }
+  .tile.flip { animation: flip 500ms ease-in-out; }
+  .tile.bounce { animation: bounce 500ms ease; }
+  .row.shake { animation: shake 400ms ease; }
+
+  @keyframes pop { 0% { transform: scale(0.85); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+  @keyframes flip { 0% { transform: rotateX(0); } 50% { transform: rotateX(-90deg); } 100% { transform: rotateX(0); } }
+  @keyframes bounce { 0%,20% { transform: translateY(0); } 40% { transform: translateY(-30%); } 50% { transform: translateY(5%); } 60% { transform: translateY(-15%); } 80% { transform: translateY(2%); } 100% { transform: translateY(0); } }
+  @keyframes shake { 10%,90% { transform: translateX(-1px); } 20%,80% { transform: translateX(2px); } 30%,50%,70% { transform: translateX(-4px); } 40%,60% { transform: translateX(4px); } }
+
+  #keyboard {
+    flex: none;
+    width: 100%;
+    max-width: 500px;
+    margin: 0 auto;
+    padding: 0 6px 8px;
+  }
+  .kb-row {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .kb-row.mid { padding: 0 5%; }
+  .key {
+    flex: 1;
+    height: clamp(46px, 7.5dvh, 58px);
+    border: 0;
+    border-radius: 4px;
+    background: var(--key);
+    color: var(--text);
+    font-family: inherit;
+    font-size: clamp(13px, 3.8vw, 15px);
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+    touch-action: manipulation;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .key.wide { flex: 1.5; font-size: 12px; }
+  .key:active { filter: brightness(0.85); }
+  .key.correct { background: var(--correct); }
+  .key.present { background: var(--present); }
+  .key.absent  { background: var(--absent); }
+
+  #toast {
+    position: fixed;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--text);
+    color: var(--bg);
+    font-weight: 700;
+    font-size: 14px;
+    padding: 12px 16px;
+    border-radius: 6px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms;
+    z-index: 20;
+  }
+  #toast.show { opacity: 1; }
+
+  #modal, #intro {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 10;
+  }
+  #modal.show, #intro.show { display: flex; animation: fade 300ms ease; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  .card {
+    position: relative;
+    background: #1e1e20;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 420px;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 24px 18px 22px;
+    text-align: center;
+    animation: rise 400ms ease;
+  }
+  @keyframes rise { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .close {
+    position: absolute;
+    top: 8px; right: 10px;
+    background: none; border: 0;
+    color: #a8a8aa;
+    font-size: 26px;
+    cursor: pointer;
+    line-height: 1;
+    padding: 4px 8px;
+  }
+  .card h2 { font-size: 22px; margin-bottom: 14px; }
+  .answer { display: flex; justify-content: center; gap: 4px; margin-bottom: 16px; }
+  .answer span {
+    width: clamp(30px, 9vw, 40px);
+    height: clamp(30px, 9vw, 40px);
+    background: var(--correct);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800;
+    font-size: clamp(17px, 5vw, 22px);
+  }
+  .photo {
+    width: 100%;
+    max-height: 40dvh;
+    object-fit: cover;
+    border-radius: 8px;
+    margin-bottom: 16px;
+  }
+  .photo-fallback { font-size: 90px; margin-bottom: 12px; }
+  .msg { font-size: 20px; font-weight: 800; line-height: 1.3; }
+  .msg small { display: block; font-size: 14px; font-weight: 500; color: #a8a8aa; margin-top: 6px; }
+
+  .gift { font-size: 64px; line-height: 1; margin-bottom: 8px; }
+  .intro-text { font-size: 16px; line-height: 1.45; color: #d7d7d9; margin-bottom: 18px; }
+  .intro-text b { color: var(--text); }
+  .how { text-align: left; font-size: 14px; color: #d7d7d9; margin-bottom: 20px; }
+  .how div { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .how .ex {
+    flex: none;
+    width: 30px; height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 17px; color: var(--text);
+  }
+  .play {
+    width: 100%;
+    border: 0;
+    border-radius: 999px;
+    background: var(--correct);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 800;
+    padding: 14px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .play:active { filter: brightness(0.9); }
+</style>
+</head>
+<body>
+  <header>
+    <h1>🎄 Logan's Christmas Wordle 🎄</h1>
+    <p>Guess the 8-letter word</p>
+  </header>
+
+  <div id="board-wrap"><div id="board"></div></div>
+
+  <div id="keyboard"></div>
+
+  <div id="toast"></div>
+
+  <div id="intro">
+    <div class="card">
+      <div class="gift">🎁</div>
+      <h2>Merry Christmas, Logan!</h2>
+      <p class="intro-text">We didn't know what color you'd want, so we haven't ordered your present yet. That means you get to pick! <b>Guess the secret 8&#8209;letter word in 5 tries</b> to find out what&nbsp;it&nbsp;is.</p>
+      <div class="how">
+        <div><span class="ex" style="background:var(--correct)">R</span>Green: right letter, right spot</div>
+        <div><span class="ex" style="background:var(--present)">O</span>Yellow: in the word, wrong spot</div>
+        <div><span class="ex" style="background:var(--absent)">Z</span>Gray: not in the word</div>
+      </div>
+      <button class="play">Let's play!</button>
+    </div>
+  </div>
+
+  <div id="modal">
+    <div class="card">
+      <button class="close" aria-label="Close">&times;</button>
+      <h2 id="modal-title">You got it! 🎉</h2>
+      <div class="answer"></div>
+      <img class="photo" src="filament.jpg" alt="Filament">
+      <p class="msg">Go talk to Uncle John! 🎄</p>
+    </div>
+  </div>
+
+<script>
+  const ANSWER = "FILAMENT";
+  const ROWS = 5, COLS = 8;
+  const FLIP_STEP = 250;   // ms between tile flips
+  const FLIP_TIME = 500;   // ms per tile flip
+
+  // No saving: every page load is a fresh game
+  let guesses = [];
+  let current = "";
+  let busy = false;
+  let done = false;
+
+  const boardEl = document.getElementById("board");
+  const wrapEl = document.getElementById("board-wrap");
+  const kbEl = document.getElementById("keyboard");
+  const toastEl = document.getElementById("toast");
+  const modalEl = document.getElementById("modal");
+  const introEl = document.getElementById("intro");
+
+  // Intro popup: shows until he makes his first guess
+  if (!guesses.length) introEl.classList.add("show");
+  document.querySelector(".play").addEventListener("click", () => introEl.classList.remove("show"));
+
+  // ---- Build board ----
+  const tiles = [];
+  for (let r = 0; r < ROWS; r++) {
+    const row = document.createElement("div");
+    row.className = "row";
+    tiles.push([]);
+    for (let c = 0; c < COLS; c++) {
+      const t = document.createElement("div");
+      t.className = "tile";
+      row.appendChild(t);
+      tiles[r].push(t);
+    }
+    boardEl.appendChild(row);
+  }
+
+  // ---- Build keyboard ----
+  const keys = {};
+  const layout = [
+    ["Q","W","E","R","T","Y","U","I","O","P"],
+    ["A","S","D","F","G","H","J","K","L"],
+    ["ENTER","Z","X","C","V","B","N","M","BACK"],
+  ];
+  layout.forEach((letters, i) => {
+    const row = document.createElement("div");
+    row.className = "kb-row" + (i === 1 ? " mid" : "");
+    letters.forEach(k => {
+      const b = document.createElement("button");
+      b.className = "key" + (k.length > 1 ? " wide" : "");
+      b.textContent = k === "BACK" ? "⌫" : k;
+      if (k === "BACK") b.style.fontSize = "20px";
+      b.addEventListener("click", () => press(k));
+      row.appendChild(b);
+      keys[k] = b;
+    });
+    kbEl.appendChild(row);
+  });
+
+  // ---- Answer tiles in modal ----
+  const answerEl = document.querySelector(".answer");
+  for (const ch of ANSWER) {
+    const s = document.createElement("span");
+    s.textContent = ch;
+    answerEl.appendChild(s);
+  }
+  const photo = document.querySelector(".photo");
+  photo.addEventListener("error", () => {
+    const d = document.createElement("div");
+    d.className = "photo-fallback";
+    d.textContent = "🧵";
+    photo.replaceWith(d);
+  });
+  document.querySelector(".close").addEventListener("click", () => modalEl.classList.remove("show"));
+
+  // ---- Sizing: fit 8x6 tiles in the space left ----
+  function resize() {
+    const gap = window.innerWidth < 360 ? 4 : 5;
+    const w = wrapEl.clientWidth - 16;
+    const h = wrapEl.clientHeight - 20;
+    const size = Math.floor(Math.min((w - gap * (COLS - 1)) / COLS, (h - gap * (ROWS - 1)) / ROWS, 62));
+    document.documentElement.style.setProperty("--gap", gap + "px");
+    document.documentElement.style.setProperty("--tile", Math.max(size, 20) + "px");
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // ---- Scoring (handles duplicate letters) ----
+  function score(guess) {
+    const res = Array(COLS).fill("absent");
+    const left = {};
+    for (let i = 0; i < COLS; i++) {
+      if (guess[i] === ANSWER[i]) res[i] = "correct";
+      else left[ANSWER[i]] = (left[ANSWER[i]] || 0) + 1;
+    }
+    for (let i = 0; i < COLS; i++) {
+      if (res[i] !== "correct" && left[guess[i]] > 0) {
+        res[i] = "present";
+        left[guess[i]]--;
+      }
+    }
+    return res;
+  }
+
+  const rank = { absent: 1, present: 2, correct: 3 };
+  function colorKey(letter, state) {
+    const k = keys[letter];
+    const cur = ["correct", "present", "absent"].find(s => k.classList.contains(s));
+    if (!cur || rank[state] > rank[cur]) {
+      k.classList.remove("correct", "present", "absent");
+      k.classList.add(state);
+    }
+  }
+
+  function toast(msg, ms = 1200) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => toastEl.classList.remove("show"), ms);
+  }
+
+  function showModal(won) {
+    document.getElementById("modal-title").textContent = won ? "You got it! 🎉" : "So close! The word was…";
+    modalEl.classList.add("show");
+  }
+
+  // ---- Input ----
+  function press(k) {
+    if (done || busy || introEl.classList.contains("show")) return;
+    if (k === "ENTER") return submit();
+    if (k === "BACK") {
+      if (!current.length) return;
+      current = current.slice(0, -1);
+      const t = tiles[guesses.length][current.length];
+      t.textContent = "";
+      t.classList.remove("filled");
+      return;
+    }
+    if (current.length >= COLS) return;
+    const t = tiles[guesses.length][current.length];
+    current += k;
+    t.textContent = k;
+    t.classList.add("filled");
+  }
+
+  function submit() {
+    const r = guesses.length;
+    if (current.length < COLS) {
+      const row = boardEl.children[r];
+      row.classList.remove("shake");
+      void row.offsetWidth;
+      row.classList.add("shake");
+      toast("Not enough letters");
+      return;
+    }
+    const guess = current;
+    const res = score(guess);
+    guesses.push(guess);
+    current = "";
+    busy = true;
+
+    res.forEach((state, i) => {
+      const t = tiles[r][i];
+      setTimeout(() => {
+        t.classList.add("flip");
+        setTimeout(() => t.classList.add(state), FLIP_TIME / 2);
+      }, i * FLIP_STEP);
+    });
+
+    const total = (COLS - 1) * FLIP_STEP + FLIP_TIME;
+    setTimeout(() => {
+      res.forEach((state, i) => colorKey(guess[i], state));
+      tiles[r].forEach(t => t.classList.remove("flip"));
+      busy = false;
+      const won = guess === ANSWER;
+      if (won) {
+        done = true;
+        tiles[r].forEach((t, i) => setTimeout(() => t.classList.add("bounce"), i * 80));
+        toast("Nice! 🎉", 1500);
+        setTimeout(() => showModal(true), 1600);
+      } else if (guesses.length >= ROWS) {
+        done = true;
+        toast(ANSWER, 1800);
+        setTimeout(() => showModal(false), 1800);
+      }
+    }, total);
+  }
+
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Enter") press("ENTER");
+    else if (e.key === "Backspace") press("BACK");
+    else if (/^[a-zA-Z]$/.test(e.key)) press(e.key.toUpperCase());
+  });
+</script>
+</body>
+</html>
